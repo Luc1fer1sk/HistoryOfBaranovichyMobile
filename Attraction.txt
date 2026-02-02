@@ -1,0 +1,29 @@
+package com.example.historyofbaranovichi;
+
+public class Attraction {
+    private String title;
+    private String address;
+    private String description;
+    private String url;
+    private String imageUrl;
+    private double lat, lon;
+
+    public Attraction(String title, String address, String description, String url, String imageUrl, double lat, double lon) {
+        this.title = title;
+        this.address = address;
+        this.description = description;
+        this.url = url;
+        this.imageUrl = imageUrl;
+        this.lat = lat;
+        this.lon = lon;
+    }
+
+    // Геттеры
+    public String getTitle() { return title; }
+    public String getAddress() { return address; }
+    public String getDescription() { return description; }
+    public String getUrl() { return url; }
+    public String getImageUrl() { return imageUrl; }
+    public double getLat() { return lat; }
+    public double getLon() { return lon; }
+}

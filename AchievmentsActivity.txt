@@ -1,0 +1,52 @@
+package com.example.historyofbaranovichi;
+
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.view.View;
+import android.widget.TextView;
+
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+
+import com.google.android.material.progressindicator.LinearProgressIndicator;
+
+public class AchievementsActivity extends AppCompatActivity {
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_achievements);
+        View mainLayout = findViewById(R.id.main);
+        ViewCompat.setOnApplyWindowInsetsListener(mainLayout, (v, insets) -> {
+            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            v.setPadding(
+                    systemBars.left,
+                    systemBars.top,
+                    systemBars.right,
+                    systemBars.bottom
+            );
+            return insets;
+        });
+        findViewById(R.id.backButton).setOnClickListener(v -> finish());
+
+        SharedPreferences prefs = getSharedPreferences("achievements", MODE_PRIVATE);
+
+        int views = prefs.getInt("detail_views", 0);
+        LinearProgressIndicator progressHistorian = findViewById(R.id.progressHistorian);
+        progressHistorian.setMax(5);
+        progressHistorian.setProgress(Math.min(views, 5));
+
+        boolean isNightOwl = prefs.getBoolean("night_owl", false);
+        TextView statusNightOwl = findViewById(R.id.statusNightOwl);
+        if (isNightOwl) {
+            statusNightOwl.setText("Получено!");
+            statusNightOwl.setTextColor(Color.parseColor("#4CAF50"));
+        } else {
+            statusNightOwl.setText("Не получено");
+            statusNightOwl.setTextColor(Color.parseColor("#FF5252"));
+        }
+    }
+}

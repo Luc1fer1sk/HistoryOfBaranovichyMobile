@@ -1,0 +1,103 @@
+package com.example.historyofbaranovichi;
+
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.ImageView;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.bumptech.glide.Glide;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class AttractionAdapter extends RecyclerView.Adapter<AttractionAdapter.ViewHolder> {
+
+    private List<Attraction> attractions = new ArrayList<>();
+    private Context context;
+
+    public AttractionAdapter(List<Attraction> attractions) {
+        this.attractions = attractions;
+    }
+
+    @Override
+    public void onAttachedToRecyclerView(@NonNull RecyclerView recyclerView) {
+        super.onAttachedToRecyclerView(recyclerView);
+        context = recyclerView.getContext();
+    }
+
+    @NonNull
+    @Override
+    public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        View view = LayoutInflater.from(parent.getContext())
+                .inflate(R.layout.item_attraction, parent, false);
+        return new ViewHolder(view);
+    }
+
+    @Override
+    public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
+        Attraction attraction = attractions.get(position);
+
+        holder.title.setText(attraction.getTitle());
+        holder.address.setText("Адрес: " + attraction.getAddress());
+        holder.description.setText(attraction.getDescription());
+
+        String imageUrl = attraction.getImageUrl();
+
+        if (imageUrl != null && !imageUrl.isEmpty()) {
+            holder.imageView.setVisibility(View.VISIBLE);
+            Glide.with(context)
+                    .load(imageUrl)
+                    .into(holder.imageView);
+        } else {
+            holder.imageView.setVisibility(View.GONE);
+        }
+
+        // Обработка кнопки "Подробнее"
+        holder.detailButton.setOnClickListener(v -> {
+            String url = attraction.getUrl();
+            if (url != null && !url.isEmpty()) {
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                context.startActivity(intent);
+            }
+        });
+    }
+
+    @Override
+    public int getItemCount() {
+        return attractions == null ? 0 : attractions.size();
+    }
+
+    public void updateData(List<Attraction> newData) {
+        this.attractions = newData;
+        notifyDataSetChanged();
+    }
+
+    public List<Attraction> getData() {
+        return attractions;
+    }
+
+    static class ViewHolder extends RecyclerView.ViewHolder {
+        TextView title;
+        TextView address;
+        TextView description;
+        ImageView imageView;
+        Button detailButton;
+
+        ViewHolder(View itemView) {
+            super(itemView);
+            title = itemView.findViewById(R.id.title);
+            address = itemView.findViewById(R.id.address);
+            description = itemView.findViewById(R.id.description);
+            imageView = itemView.findViewById(R.id.imageView);
+            detailButton = itemView.findViewById(R.id.detailButton);
+        }
+    }
+}

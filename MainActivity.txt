@@ -1,0 +1,254 @@
+package com.example.historyofbaranovichi;
+
+import android.Manifest;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.location.Location;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.View;
+import android.widget.ImageButton;
+import android.widget.Toast;
+
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.GravityCompat;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.drawerlayout.widget.DrawerLayout;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.google.android.gms.location.FusedLocationProviderClient;
+import com.google.android.gms.location.LocationServices;
+import com.google.android.material.navigation.NavigationView;
+import com.google.zxing.integration.android.IntentIntegrator;
+import com.google.zxing.integration.android.IntentResult;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+public class MainActivity extends AppCompatActivity {
+
+    private static final int QR_SCAN_REQUEST_CODE = 9001;
+    private static final int LOCATION_PERMISSION_REQUEST = 100;
+
+    private RecyclerView recyclerView;
+    private AttractionAdapter adapter;
+    private DrawerLayout drawerLayout;
+    private List<Attraction> attractionsList = new ArrayList<>();
+    private FusedLocationProviderClient fusedLocationClient;
+ 
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            getWindow().setStatusBarColor(Color.TRANSPARENT);
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
+                            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+            );
+        }
+
+        // Ночная сова
+        Calendar now = Calendar.getInstance();
+        int hour = now.get(Calendar.HOUR_OF_DAY);
+        if (hour >= 22 || hour < 6) {
+            getSharedPreferences("achievements", MODE_PRIVATE)
+                    .edit()
+                    .putBoolean("night_owl", true)
+                    .apply();
+        }
+
+        // Инициализация
+        drawerLayout = findViewById(R.id.drawer_layout);
+        ImageButton menuButton = findViewById(R.id.menuButton);
+        NavigationView navigationView = findViewById(R.id.nav_view);
+        recyclerView = findViewById(R.id.recyclerView);
+        adapter = new AttractionAdapter(new ArrayList<>());
+        recyclerView.setLayoutManager(new LinearLayoutManager(this));
+        recyclerView.setAdapter(adapter);
+
+        fusedLocationClient = LocationServices.getFusedLocationProviderClient(this);
+
+        menuButton.setOnClickListener(v -> drawerLayout.openDrawer(GravityCompat.START));
+
+        navigationView.setNavigationItemSelectedListener(item -> {
+            int id = item.getItemId();
+            if (id == R.id.nav_profile) {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://luc1fer1sk.github.io/HistoryOfBaranovichy/vhod.html")));
+            } else if (id == R.id.nav_achievements) {
+                startActivity(new Intent(this, AchievementsActivity.class));
+            } else if (id == R.id.nav_scanner) {
+                scanQRCode(); // ← запускаем сканер
+            }
+            drawerLayout.closeDrawer(GravityCompat.START);
+            return true;
+        });
+
+        loadAttractionsFromSupabase();
+
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
+            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
+            return insets;
+        });
+    }
+
+    private void scanQRCode() {
+        new IntentIntegrator(this)
+                .setOrientationLocked(false)
+                .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
+                .setPrompt("Наведите камеру на QR-код")
+                .initiateScan();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        IntentResult result = IntentIntegrator.parseActivityResult(requestCode, resultCode, data);
+        if (result != null) {
+            if (result.getContents() == null) {
+                Toast.makeText(this, "Сканирование отменено", Toast.LENGTH_SHORT).show();
+            } else {
+                String qrContent = result.getContents();
+                Toast.makeText(this, "QR-код: " + qrContent, Toast.LENGTH_LONG).show();
+
+                if (qrContent.startsWith("http")) {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(qrContent)));
+                }
+
+                checkLocationForAchievement();
+            }
+        } else {
+            super.onActivityResult(requestCode, resultCode, data);
+        }
+    }
+
+    private void loadAttractionsFromSupabase() {
+        new Thread(() -> {
+            try {
+                String url = "https://osowjsvflnzgartkcmis.supabase.co/rest/v1/attractions?select=*";
+                HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+                connection.setRequestMethod("GET");
+                connection.setRequestProperty("apikey", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9zb3dqc3ZmbG56Z2FydGtjbWlzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjM3MzIzNDYsImV4cCI6MjA3OTMwODM0Nn0.KcD1CagSRonPXTCjQamrGGYF0ve7eMBBI7MDBgH5y7c");
+
+                if (connection.getResponseCode() != 200) {
+                    throw new Exception("HTTP error: " + connection.getResponseCode());
+                }
+
+                BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream()));
+                StringBuilder response = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) response.append(line);
+                reader.close();
+
+                JSONArray jsonArray = new JSONArray(response.toString());
+                List<Attraction> list = new ArrayList<>();
+
+                for (int i = 0; i < jsonArray.length(); i++) {
+                    JSONObject obj = jsonArray.getJSONObject(i);
+                    String title = obj.optString("title", "Без названия");
+                    String address = obj.optString("address", "");
+                    String description = obj.optString("subtitle", "");
+                    String id = obj.optString("id", "");
+                    String urlDetail = "https://luc1fer1sk.github.io/HistoryOfBaranovichy/View.html?id=" + id;
+
+                    String imageUrl = "";
+                    if (obj.has("photos") && !obj.isNull("photos")) {
+                        JSONArray photos = obj.getJSONArray("photos");
+                        if (photos.length() > 0) {
+                            String firstPhoto = photos.getString(0);
+                            imageUrl = "https://osowjsvflnzgartkcmis.supabase.co/storage/v1/object/public/Images/" + firstPhoto;
+                        }
+                    }
+
+                    double lat = obj.optDouble("lat", 0);
+                    double lon = obj.optDouble("lon", 0);
+
+                    list.add(new Attraction(title, address, description, urlDetail, imageUrl, lat, lon));
+                }
+
+                attractionsList = list;
+                runOnUiThread(() -> adapter.updateData(list));
+
+            } catch (Exception e) {
+                e.printStackTrace();
+                runOnUiThread(() -> Toast.makeText(this, "Ошибка загрузки: " + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+        }).start();
+    }
+
+    private void checkLocationForAchievement() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this,
+                    new String[]{Manifest.permission.ACCESS_FINE_LOCATION},
+                    LOCATION_PERMISSION_REQUEST);
+            return;
+        }
+
+        fusedLocationClient.getLastLocation().addOnSuccessListener(this, location -> {
+            if (location != null) {
+                double userLat = location.getLatitude();
+                double userLon = location.getLongitude();
+
+                SharedPreferences prefs = getSharedPreferences("achievements", MODE_PRIVATE);
+                Set<String> visited = new HashSet<>(prefs.getStringSet("visited_ids", new HashSet<>()));
+                int newCount = 0;
+
+                for (Attraction a : attractionsList) {
+                    if (a.getLat() != 0 && a.getLon() != 0) {
+                        float[] results = new float[1];
+                        Location.distanceBetween(userLat, userLon, a.getLat(), a.getLon(), results);
+                        float distance = results[0];
+
+                        if (distance <= 200) {
+                            String id = a.getLat() + "," + a.getLon();
+                            if (!visited.contains(id)) {
+                                visited.add(id);
+                                newCount++;
+                            }
+                        }
+                    }
+                }
+
+                if (newCount > 0) {
+                    prefs.edit()
+                            .putStringSet("visited_ids", visited)
+                            .putInt("total_achievements", prefs.getInt("total_achievements", 0) + newCount)
+                            .apply();
+                    Toast.makeText(this, "Найдено " + newCount + " новых мест!", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == LOCATION_PERMISSION_REQUEST) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                checkLocationForAchievement();
+            } else {
+                Toast.makeText(this, "Для получения достижений нужен доступ к геолокации", Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+}
